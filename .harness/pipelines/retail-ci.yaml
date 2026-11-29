@@ -53,7 +53,10 @@ pipeline:
                     globs:
                       - "src/test/kotlin/**/*Test.kt"
                     reports:
-                      - "build/test-results/test/*.xml"
+                      type: JUnit
+                      spec:
+                        paths:
+                          - "build/test-results/test/*.xml"
               - step:
                   type: Run
                   name: PostgreSQL Integration Tests
