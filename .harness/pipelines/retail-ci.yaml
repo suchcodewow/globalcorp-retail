@@ -1,7 +1,8 @@
 # Harness CI pipeline for globalcorp-retail (stored in Git as a "remote" pipeline).
 #
-# Lives in Harness at org "globalcorp", project "default" (account HarnessEvents). Connectors are org-level:
-# org.github_suchcodewow, org.ghcr_suchcodewow and org.dockerhub (anonymous pulls). See docs/harness.md.
+# Lives in Harness Code (org "globalcorp", project "default", account HarnessEvents). The codebase is the
+# Harness Code repo of the same name, images go to the Harness Artifact Registry "globalcorp-images",
+# and build images are pulled through org.dockerhub (anonymous). See docs/harness.md.
 #
 # Test Intelligence runs `./gradlew test` (src/test, no database). The Gradle wrapper is pinned to
 # 9.0.0, inside TI's supported Gradle 7.x-9.0.x range. PostgreSQL tests live in src/integrationTest
@@ -17,7 +18,6 @@ pipeline:
   properties:
     ci:
       codebase:
-        connectorRef: org.github_suchcodewow
         repoName: globalcorp-retail
         build: <+input>
   stages:
@@ -81,8 +81,8 @@ pipeline:
                   name: Build and Push Image
                   identifier: build_push
                   spec:
-                    connectorRef: org.ghcr_suchcodewow
-                    repo: ghcr.io/suchcodewow/globalcorp-retail
+                    registryRef: globalcorp-images
+                    repo: pkg.harness.io/8mh-fiihquaplub6k0cd-w/globalcorp-images/globalcorp-retail
                     tags:
                       - <+pipeline.sequenceId>
                       - <+codebase.shortCommitSha>
