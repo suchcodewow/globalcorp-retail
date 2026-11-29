@@ -1,0 +1,19 @@
+# Used only when STORAGE_MODE=db. In memory mode ActiveRecord never connects.
+# Connection settings come from RETAIL_DB_CONNECTION (a postgres:// URL) or the standard
+# PGHOST / PGPORT / PGDATABASE / PGUSER / PGPASSWORD variables (read by libpq).
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS", 3) %>
+  connect_timeout: 5
+  url: <%= ENV["RETAIL_DB_CONNECTION"] %>
+  database: <%= ENV.fetch("PGDATABASE", "retail") %>
+
+development:
+  <<: *default
+
+test:
+  <<: *default
+
+production:
+  <<: *default

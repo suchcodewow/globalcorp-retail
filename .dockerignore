@@ -1,0 +1,12 @@
+.git/
+log/*
+tmp/*
+spec/
+integration_spec/
+chart/
+.harness/
+docs/
+db/
+results/
+*.md
+.env*

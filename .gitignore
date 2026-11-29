@@ -1,0 +1,35 @@
+# Rails
+/.bundle
+/vendor/bundle
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/tmp/pids/*
+!/tmp/pids/.keep
+/storage/*
+/public/assets
+/coverage/
+
+# Secrets Rails can generate (this API uses none; never commit them)
+/config/master.key
+/config/credentials/*.key
+/config/credentials.yml.enc
+
+# JUnit test reports
+results/
+
+### Globalcorp: local secrets, logs, editors (same block in every Globalcorp repo) ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+docker-compose.override.yml
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.swp

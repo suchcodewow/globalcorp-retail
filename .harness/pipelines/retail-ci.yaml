@@ -1,0 +1,97 @@
+# Harness CI pipeline for globalcorp-retail (stored in Git as a "remote" pipeline).
+#
+# Before importing, replace the REPLACE_ME values. See docs/harness.md.
+#
+# Test Intelligence runs spec/ (TI's default Ruby glob is **/spec/**/*_spec.rb). rspec-rails is
+# pinned to 8.x, inside TI's supported 7.x-8.x range. PostgreSQL specs live in integration_spec/
+# and run in their own step against a background PostgreSQL.
+pipeline:
+  name: globalcorp-retail-ci
+  identifier: globalcorp_retail_ci
+  orgIdentifier: REPLACE_ME_ORG
+  projectIdentifier: REPLACE_ME_PROJECT
+  tags:
+    app: globalcorp
+    component: retail
+  properties:
+    ci:
+      codebase:
+        connectorRef: REPLACE_ME_GIT_CONNECTOR
+        repoName: globalcorp-retail
+        build: <+input>
+  stages:
+    - stage:
+        name: Build and Test
+        identifier: build_and_test
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: true
+            paths:
+              - /usr/local/bundle
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Test
+                  name: Intelligent Tests
+                  identifier: test
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: ruby:3.4.13
+                    shell: Sh
+                    command: |
+                      bundle install --jobs 4
+                      bundle exec rspec spec --format progress --format RspecJunitFormatter --out results/rspec.xml
+                    intelligenceMode: true
+                    reports:
+                      - "results/*.xml"
+              - step:
+                  type: Background
+                  name: PostgreSQL
+                  identifier: postgres
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: postgres:17-alpine
+                    envVariables:
+                      POSTGRES_DB: retail_test
+                      POSTGRES_USER: retail
+                      POSTGRES_PASSWORD: retail-ci
+                    portBindings:
+                      "5432": "5432"
+              - step:
+                  type: Run
+                  name: PostgreSQL Integration Specs
+                  identifier: integration_specs
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: ruby:3.4.13
+                    shell: Sh
+                    envVariables:
+                      RETAIL_IT_DATABASE_URL: postgres://retail:retail-ci@localhost:5432/retail_test
+                    command: |
+                      bundle install --jobs 4
+                      for i in $(seq 1 30); do ruby -rsocket -e 'TCPSocket.new("localhost", 5432)' 2>/dev/null && break; sleep 2; done
+                      bundle exec rspec integration_spec --format progress --format RspecJunitFormatter --out results/integration.xml
+                    reports:
+                      type: JUnit
+                      spec:
+                        paths:
+                          - "results/integration.xml"
+              - step:
+                  type: BuildAndPushDockerRegistry
+                  name: Build and Push Image
+                  identifier: build_push
+                  spec:
+                    connectorRef: REPLACE_ME_REGISTRY_CONNECTOR
+                    repo: ghcr.io/suchcodewow/globalcorp-retail
+                    tags:
+                      - <+pipeline.sequenceId>
+                      - <+codebase.shortCommitSha>
+                    caching: true

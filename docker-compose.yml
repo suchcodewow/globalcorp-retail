@@ -1,0 +1,60 @@
+# Local stack: PostgreSQL 17, the Liquibase changelog (the same tool Harness Database DevOps runs),
+# and the Retail API in db mode.
+#   docker compose up --build                        -> http://localhost:8083/api/v1/products
+#   docker compose --profile test run --rm integration   (PostgreSQL integration specs)
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: retail
+      POSTGRES_USER: retail
+      POSTGRES_PASSWORD: retail-local
+    command: ["postgres", "-c", "shared_buffers=64MB"]
+    volumes:
+      - ./db/test-init.sql:/docker-entrypoint-initdb.d/test-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "retail", "-d", "retail"]
+      interval: 3s
+      retries: 30
+    ports: ["15433:5432"]   # 15433 avoids clashing with a local PostgreSQL
+
+  liquibase:
+    image: liquibase/liquibase:4.33   # PostgreSQL driver is bundled
+    depends_on:
+      postgres: { condition: service_healthy }
+    volumes:
+      - ./db/changelog:/liquibase/changelog:ro
+    command:
+      - --changelog-file=changelog/changelog.yaml
+      - --url=jdbc:postgresql://postgres:5432/retail
+      - --username=retail
+      - --password=retail-local
+      - update
+
+  retail:
+    build: .
+    depends_on:
+      liquibase: { condition: service_completed_successfully }
+    environment:
+      STORAGE_MODE: db
+      PGHOST: postgres
+      PGDATABASE: retail
+      PGUSER: retail
+      PGPASSWORD: retail-local
+    ports: ["8083:8080"]
+
+  integration:
+    profiles: ["test"]
+    image: ruby:3.4
+    depends_on:
+      postgres: { condition: service_healthy }
+    working_dir: /app
+    volumes:
+      - .:/app
+      - gems:/usr/local/bundle
+    environment:
+      RETAIL_IT_DATABASE_URL: postgres://retail:retail-local@postgres:5432/retail_test
+    command: ["sh", "-c", "bundle install --quiet && bundle exec rspec integration_spec"]
+
+volumes:
+  gems:
