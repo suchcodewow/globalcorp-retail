@@ -62,9 +62,15 @@ pipeline:
                   name: PostgreSQL Integration Tests
                   identifier: integration_tests
                   spec:
-                    shell: Sh
+                    shell: Bash
                     # Runs on the build VM (no image) so Testcontainers can use its Docker daemon.
-                    command: ./gradlew --no-daemon integrationTest
+                    # The VM's default Java is 11; Gradle 9 needs 17+, so pick the preinstalled JDK 21.
+                    command: |
+                      for d in "${JAVA_HOME_21_X64:-}" "${JAVA_HOME_21_ARM64:-}" /usr/lib/jvm/temurin-21-jdk-* /usr/lib/jvm/java-21-*; do
+                        if [ -x "$d/bin/java" ]; then export JAVA_HOME="$d"; break; fi
+                      done
+                      echo "JAVA_HOME=$JAVA_HOME"; "$JAVA_HOME/bin/java" -version
+                      ./gradlew --no-daemon integrationTest
                     reports:
                       type: JUnit
                       spec:
