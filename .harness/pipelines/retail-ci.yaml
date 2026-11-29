@@ -25,13 +25,18 @@ pipeline:
         name: Build and Test
         identifier: build_and_test
         type: CI
+        variables:
+          - name: GRADLE_USER_HOME
+            type: String
+            value: /harness/.cache/gradle
         spec:
           cloneCodebase: true
           caching:
             enabled: true
+            key: gradle-{{ checksum "gradle/libs.versions.toml" }}
             paths:
-              - /root/.gradle/caches
-              - /root/.gradle/wrapper
+              - /harness/.cache/gradle/caches
+              - /harness/.cache/gradle/wrapper
           platform:
             os: Linux
             arch: Amd64
@@ -82,7 +87,7 @@ pipeline:
                   identifier: build_push
                   spec:
                     registryRef: globalcorp-images
-                    repo: pkg.harness.io/8mh-fiihquaplub6k0cd-w/globalcorp-images/globalcorp-retail
+                    repo: globalcorp-retail   # registryRef adds pkg.harness.io/<account>/globalcorp-images/
                     tags:
                       - <+pipeline.sequenceId>
                       - <+codebase.shortCommitSha>

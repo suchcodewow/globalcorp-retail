@@ -11,3 +11,5 @@ db/
 *.md
 .env*
 .idea/
+# CI dependency caches (Harness Cache Intelligence)
+.cache/
