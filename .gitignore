@@ -1,23 +1,11 @@
-# Rails
-/.bundle
-/vendor/bundle
-/log/*
-/tmp/*
-!/log/.keep
-!/tmp/.keep
-/tmp/pids/*
-!/tmp/pids/.keep
-/storage/*
-/public/assets
-/coverage/
-
-# Secrets Rails can generate (this API uses none; never commit them)
-/config/master.key
-/config/credentials/*.key
-/config/credentials.yml.enc
-
-# JUnit test reports
-results/
+# Gradle and Kotlin
+.gradle/
+build/
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
+out/
+*.class
+hs_err_pid*
 
 ### Globalcorp: local secrets, logs, editors (same block in every Globalcorp repo) ###
 .env

@@ -1,7 +1,7 @@
 --liquibase formatted sql
 
 --changeset globalcorp:002-seed-catalog
---comment: The Globalcorp store. Must match Retail::Catalog::PRODUCTS (spec/integration checks this).
+--comment: The Globalcorp store. Must match Catalog.products in the Kotlin code (an integration test checks this).
 INSERT INTO products (sku, name, category, icon, price) VALUES
     ('GC-1001', 'Noise-Cancelling Headphones', 'Electronics', 'headphones', 249.99),
     ('GC-1002', '4K Streaming Stick', 'Electronics', 'tv', 49.99),

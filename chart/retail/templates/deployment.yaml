@@ -57,7 +57,7 @@ spec:
           startupProbe:
             httpGet: { path: /health/live, port: http }
             periodSeconds: 2
-            failureThreshold: 30
+            failureThreshold: 45
           livenessProbe:
             httpGet: { path: /health/live, port: http }
             periodSeconds: 15
@@ -71,14 +71,11 @@ spec:
             capabilities:
               drop: ["ALL"]
           volumeMounts:
-            - { name: tmp, mountPath: /tmp }
-            - { name: rails-tmp, mountPath: /app/tmp }   # Rails writes caches and pids here
+            - { name: tmp, mountPath: /tmp }   # Netty unpacks its native transport here
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
         - name: tmp
-          emptyDir: {}
-        - name: rails-tmp
           emptyDir: {}
       {{- with .Values.nodeSelector }}
       nodeSelector:

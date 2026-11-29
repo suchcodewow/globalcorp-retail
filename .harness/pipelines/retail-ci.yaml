@@ -2,9 +2,9 @@
 #
 # Before importing, replace the REPLACE_ME values. See docs/harness.md.
 #
-# Test Intelligence runs spec/ (TI's default Ruby glob is **/spec/**/*_spec.rb). rspec-rails is
-# pinned to 8.x, inside TI's supported 7.x-8.x range. PostgreSQL specs live in integration_spec/
-# and run in their own step against a background PostgreSQL.
+# Test Intelligence runs `./gradlew test` (src/test, no database). The Gradle wrapper is pinned to
+# 9.0.0, inside TI's supported Gradle 7.x-9.0.x range. PostgreSQL tests live in src/integrationTest
+# and run in their own step with Testcontainers (Harness Cloud Linux VMs provide Docker).
 pipeline:
   name: globalcorp-retail-ci
   identifier: globalcorp_retail_ci
@@ -29,7 +29,8 @@ pipeline:
           caching:
             enabled: true
             paths:
-              - /usr/local/bundle
+              - /root/.gradle/caches
+              - /root/.gradle/wrapper
           platform:
             os: Linux
             arch: Amd64
@@ -44,46 +45,27 @@ pipeline:
                   identifier: test
                   spec:
                     connectorRef: account.harnessImage
-                    image: ruby:3.4.13
+                    image: eclipse-temurin:21-jdk
                     shell: Sh
-                    command: |
-                      bundle install --jobs 4
-                      bundle exec rspec spec --format progress --format RspecJunitFormatter --out results/rspec.xml
+                    command: ./gradlew --no-daemon test
                     intelligenceMode: true
+                    globs:
+                      - "src/test/kotlin/**/*Test.kt"
                     reports:
-                      - "results/*.xml"
-              - step:
-                  type: Background
-                  name: PostgreSQL
-                  identifier: postgres
-                  spec:
-                    connectorRef: account.harnessImage
-                    image: postgres:17-alpine
-                    envVariables:
-                      POSTGRES_DB: retail_test
-                      POSTGRES_USER: retail
-                      POSTGRES_PASSWORD: retail-ci
-                    portBindings:
-                      "5432": "5432"
+                      - "build/test-results/test/*.xml"
               - step:
                   type: Run
-                  name: PostgreSQL Integration Specs
-                  identifier: integration_specs
+                  name: PostgreSQL Integration Tests
+                  identifier: integration_tests
                   spec:
-                    connectorRef: account.harnessImage
-                    image: ruby:3.4.13
                     shell: Sh
-                    envVariables:
-                      RETAIL_IT_DATABASE_URL: postgres://retail:retail-ci@localhost:5432/retail_test
-                    command: |
-                      bundle install --jobs 4
-                      for i in $(seq 1 30); do ruby -rsocket -e 'TCPSocket.new("localhost", 5432)' 2>/dev/null && break; sleep 2; done
-                      bundle exec rspec integration_spec --format progress --format RspecJunitFormatter --out results/integration.xml
+                    # Runs on the build VM (no image) so Testcontainers can use its Docker daemon.
+                    command: ./gradlew --no-daemon integrationTest
                     reports:
                       type: JUnit
                       spec:
                         paths:
-                          - "results/integration.xml"
+                          - "build/test-results/integrationTest/*.xml"
               - step:
                   type: BuildAndPushDockerRegistry
                   name: Build and Push Image

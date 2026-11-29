@@ -7,7 +7,7 @@ or it can be imported or mirrored into Harness Code.
 
 | File | Purpose |
 |---|---|
-| `.harness/pipelines/retail-ci.yaml` | Test Intelligence (spec/), PostgreSQL integration specs against a background PostgreSQL, then build and push |
+| `.harness/pipelines/retail-ci.yaml` | Test Intelligence (`./gradlew test`), PostgreSQL integration tests (Testcontainers), then build and push |
 | `.ticonfig.yaml` | Paths Test Intelligence ignores |
 | `Dockerfile` | Self-contained multi-stage build |
 
@@ -17,15 +17,18 @@ or it can be imported or mirrored into Harness Code.
 4. Add Push and Pull Request webhook triggers. TI needs the PR opened and PR merged events.
 
 Notes:
-- The Test step runs `spec/` only, with no database, so TI selection is clean. TI's default Ruby
-  glob is `**/spec/**/*_spec.rb`; PostgreSQL specs are in `integration_spec/` so TI never selects
-  them. Specs are split by area (`domain/seeds`, `domain/generator`, `domain/service`,
-  `storage/memory_repository`, `requests/api`).
-- **rspec-rails is pinned to 8.x.** Harness lists RSpec support as 7.x–8.x, which matches
-  rspec-rails versions, which is why this service is Rails rather than Sinatra.
-- JUnit XML comes from `rspec_junit_formatter` and lands in `results/`.
-- The integration step uses a Harness **Background** step running `postgres:17-alpine`. The specs
-  refuse to run unless the database name ends in `_test`, because they reset its schema.
+- The Test step runs `./gradlew test`, which covers `src/test` only and needs no database, so TI
+  selection is clean. Tests are split by area (`SeedsTest`, `GeneratorTest`, `RetailServiceTest`,
+  `MemoryRepositoryTest`, `StorageSettingsTest`, `ApiTest`).
+- **Gradle is pinned to 9.0.0** through the wrapper. Harness lists Gradle 7.x to 9.0.x for TI, so
+  don't let dependency bots move the wrapper past 9.0.x.
+- `build.gradle.kts` already has the two settings the older Run Tests step (TI v1) needs: it
+  passes `HARNESS_JAVA_AGENT` to the test JVM and sets `isFailOnNoMatchingTests = false`. Both are
+  no-ops for local builds and the newer Test step.
+- JUnit XML lands in `build/test-results/test/` (Gradle's default).
+- The integration step runs on the build VM itself (no container image) so Testcontainers can use
+  its Docker daemon. On a Kubernetes build farm, add a Docker-in-Docker background step or drop it.
+  If the VM has no JDK 21, Gradle downloads one (foojay toolchain resolver in `settings.gradle.kts`).
 
 ## Database DevOps (PostgreSQL)
 

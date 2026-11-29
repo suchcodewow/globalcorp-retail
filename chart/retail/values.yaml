@@ -13,9 +13,9 @@ imagePullSecrets: []
 resources:
   requests:
     cpu: 50m
-    memory: 128Mi   # Rails + Puma single mode; measured ~90Mi under light load
+    memory: 192Mi   # JVM (Ktor + Netty, serial GC); measured ~115Mi under load
   limits:
-    memory: 256Mi
+    memory: 320Mi
 
 service:
   type: ClusterIP

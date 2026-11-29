@@ -8,4 +8,4 @@ config:
     - "Dockerfile"
     - ".dockerignore"
     - "docker-compose.yml"
-    - "integration_spec/**/*"
+    - "src/integrationTest/**/*"
