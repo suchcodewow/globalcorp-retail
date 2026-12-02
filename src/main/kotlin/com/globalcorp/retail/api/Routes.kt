@@ -47,6 +47,10 @@ fun Application.retailApi(service: RetailService, storage: String) {
             get("/products") { call.respond(blocking { service.catalog() }) }
 
             route("/users/{username}") {
+                get("/profile") {
+                    val username = call.username() ?: return@get
+                    call.respond(blocking { service.profile(username) })
+                }
                 get("/orders") {
                     val username = call.username() ?: return@get
                     call.respond(blocking { service.orders(username) })

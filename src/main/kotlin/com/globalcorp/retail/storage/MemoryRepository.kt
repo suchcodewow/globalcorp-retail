@@ -1,11 +1,13 @@
 package com.globalcorp.retail.storage
 
+import com.globalcorp.retail.domain.Address
 import com.globalcorp.retail.domain.Catalog
 import com.globalcorp.retail.domain.Generator
 import com.globalcorp.retail.domain.Order
 import com.globalcorp.retail.domain.OrderItem
 import com.globalcorp.retail.domain.OrderStatus
 import com.globalcorp.retail.domain.Product
+import com.globalcorp.retail.domain.Profile
 import com.globalcorp.retail.domain.total
 import java.time.LocalDate
 import java.util.UUID
@@ -15,7 +17,7 @@ import java.util.concurrent.ThreadLocalRandom
 /** Process-local storage. Lost on restart, but regenerated identically from the username. */
 class MemoryRepository : RetailRepository {
 
-    private class Book(val orders: MutableList<Order>)
+    private class Book(val orders: MutableList<Order>, val profile: Profile)
 
     private val books = ConcurrentHashMap<String, Book>()
 
@@ -23,7 +25,10 @@ class MemoryRepository : RetailRepository {
 
     override fun ensureCustomer(username: String, generator: Generator) {
         // computeIfAbsent runs the generator once per user, even under concurrent first requests.
-        books.computeIfAbsent(username) { Book(generator.generate(it).orders.toMutableList()) }
+        books.computeIfAbsent(username) {
+            val customer = generator.generate(it)
+            Book(customer.orders.toMutableList(), customer.profile)
+        }
     }
 
     override fun orders(username: String): List<Order> {
@@ -37,7 +42,9 @@ class MemoryRepository : RetailRepository {
         return synchronized(book) { book.orders.firstOrNull { it.id == orderId } }
     }
 
-    override fun placeOrder(username: String, items: List<OrderItem>, placedDate: LocalDate): Order {
+    override fun profile(username: String, generator: Generator): Profile = book(username).profile
+
+    override fun placeOrder(username: String, items: List<OrderItem>, placedDate: LocalDate, shippingAddress: Address?): Order {
         val book = book(username)
         return synchronized(book) {
             val used = book.orders.mapTo(HashSet()) { it.orderNumber }
@@ -48,6 +55,7 @@ class MemoryRepository : RetailRepository {
                 status = OrderStatus.PROCESSING,
                 items = items.toList(),
                 total = items.total(),
+                shippingAddress = shippingAddress,
             )
             book.orders += order
             order

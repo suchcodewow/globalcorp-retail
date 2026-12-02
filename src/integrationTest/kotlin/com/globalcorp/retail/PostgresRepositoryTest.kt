@@ -1,5 +1,6 @@
 package com.globalcorp.retail
 
+import com.globalcorp.retail.domain.Address
 import com.globalcorp.retail.domain.Catalog
 import com.globalcorp.retail.domain.OrderItem
 import com.globalcorp.retail.storage.MemoryRepository
@@ -126,6 +127,33 @@ class PostgresRepositoryTest {
                 conn.autoCommit = true
             }
         }
+    }
+
+    @Test
+    fun `stores the generated profile and returns it every time`() {
+        val user = newUser()
+        repo.ensureCustomer(user, generator)
+        assertEquals(generator.profile(user), repo.profile(user, generator))
+        assertEquals(generator.profile(user), repo.profile(user, generator))
+    }
+
+    @Test
+    fun `generates a profile lazily for a customer created before profiles existed`() {
+        val user = newUser()
+        IntegrationDatabase.execute("INSERT INTO customers (username) VALUES ('$user')")
+        concurrently(4) { assertEquals(generator.profile(user), repo.profile(user, generator)) }
+    }
+
+    @Test
+    fun `records the shipping address on a placed order and reads legacy rows as null`() {
+        val user = newUser()
+        repo.ensureCustomer(user, generator)
+        val address = Address("Ada Lovelace", "1 Main St", "", "Austin", "TX", "73301", "US")
+        val placed = repo.placeOrder(user, items, TEST_TODAY, address)
+        assertEquals(address, repo.order(user, placed.id)!!.shippingAddress)
+
+        val legacy = repo.placeOrder(user, items, TEST_TODAY)
+        assertNull(repo.order(user, legacy.id)!!.shippingAddress)
     }
 
     @Test

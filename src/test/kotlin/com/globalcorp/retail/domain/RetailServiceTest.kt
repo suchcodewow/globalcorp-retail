@@ -57,6 +57,42 @@ class RetailServiceTest {
     }
 
     @Test
+    fun `ships to the profile address by default`() {
+        val order = place("""{"items":[{"sku":"GC-1002","quantity":1}]}""").order!!
+        assertEquals(service.profile("jdoe").shippingAddress, order.shippingAddress)
+    }
+
+    @Test
+    fun `treats a null shippingAddress as the profile address`() {
+        val order = place("""{"items":[{"sku":"GC-1002","quantity":1}],"shippingAddress":null}""").order!!
+        assertEquals(service.profile("jdoe").shippingAddress, order.shippingAddress)
+    }
+
+    @Test
+    fun `ships to a given address, trimmed, with an optional line2`() {
+        val order = place(
+            """{"items":[{"sku":"GC-1002","quantity":1}],"shippingAddress":{"fullName":"  Ada  ","line1":"1 Main St","line2":" Unit 4 ","city":"Austin","state":"TX","postalCode":"73301","country":"US"}}""",
+        ).order!!
+        assertEquals(Address("Ada", "1 Main St", "Unit 4", "Austin", "TX", "73301", "US"), order.shippingAddress)
+        assertEquals(order, service.orders("jdoe").first())
+        assertTrue(service.profile("jdoe").shippingAddress != order.shippingAddress)
+    }
+
+    @ParameterizedTest(name = "rejects the address {0}")
+    @MethodSource("badAddresses")
+    fun `rejects incomplete addresses`(address: String) {
+        val result = place("""{"items":[{"sku":"GC-1002","quantity":1}],"shippingAddress":$address}""")
+        assertEquals(OrderResult(false, RetailService.ADDRESS_INCOMPLETE, null), result)
+    }
+
+    @Test
+    fun `places no order when the address is rejected`() {
+        val before = service.orders("jdoe").size
+        place("""{"items":[{"sku":"GC-1002","quantity":1}],"shippingAddress":"nope"}""")
+        assertEquals(before, service.orders("jdoe").size)
+    }
+
+    @Test
     fun `finds an order by id and returns null for unknown ids`() {
         val order = service.orders("jdoe").first()
         assertEquals(order, service.order("jdoe", order.id))
@@ -101,6 +137,30 @@ class RetailServiceTest {
                 """{"items":[${List(21) { """{"sku":"GC-1002","quantity":1}""" }.joinToString(",")}]}""",
                 "Orders are limited to 20 different items.",
             ),
+        )
+
+        private fun address(field: String, value: String): String {
+            val fields = mutableMapOf(
+                "fullName" to "\"Ada\"", "line1" to "\"1 Main St\"", "city" to "\"Austin\"",
+                "state" to "\"TX\"", "postalCode" to "\"73301\"", "country" to "\"US\"",
+            )
+            fields[field] = value
+            return fields.entries.joinToString(",", "{", "}") { "\"${it.key}\":${it.value}" }
+        }
+
+        @JvmStatic
+        fun badAddresses() = listOf(
+            Arguments.of(address("fullName", "\"\"")),
+            Arguments.of(address("line1", "\"   \"")),
+            Arguments.of(address("city", "null")),
+            Arguments.of(address("state", "1")),
+            Arguments.of(address("postalCode", "\"12\"")),
+            Arguments.of(address("postalCode", "\"12345678901\"")),
+            Arguments.of(address("country", "\"${"x".repeat(101)}\"")),
+            Arguments.of(address("line2", "\"${"x".repeat(101)}\"")),
+            Arguments.of("[]"),
+            Arguments.of("\"1 Main St\""),
+            Arguments.of("{}"),
         )
 
         @JvmStatic

@@ -57,6 +57,17 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun `keeps the generated profile and records the address on placed orders`() {
+        repo.ensureCustomer("profiled", generator)
+        val profile = repo.profile("profiled", generator)
+        assertEquals(generator.generate("profiled").profile, profile)
+        val placed = repo.placeOrder("profiled", items, TEST_TODAY, profile.shippingAddress)
+        assertEquals(profile.shippingAddress, repo.order("profiled", placed.id)!!.shippingAddress)
+        concurrently(8) { repo.ensureCustomer("profiled", generator) }
+        assertEquals(profile, repo.profile("profiled", generator))
+    }
+
+    @Test
     fun `treats reading an unknown customer as a programming error`() {
         assertFailsWith<IllegalStateException> { repo.orders("ghost") }
     }

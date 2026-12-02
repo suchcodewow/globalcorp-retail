@@ -65,6 +65,42 @@ class GeneratorTest {
     }
 
     @Test
+    fun `generates the same profile for the same username and a different one for others`() {
+        assertEquals(generator.profile("jdoe"), testGenerator().profile("jdoe"))
+        assertEquals(generator.generate("jdoe").profile, generator.profile("jdoe"))
+        assertEquals(users.size, users.map { generator.profile(it) }.distinct().size)
+    }
+
+    @Test
+    fun `generates a complete US address and a card with only the last four digits`() {
+        for (user in users) {
+            val profile = generator.profile(user)
+            val a = profile.shippingAddress
+            assertTrue(listOf(a.fullName, a.line1, a.city, a.state).all { it.isNotBlank() })
+            assertEquals("US", a.country)
+            assertTrue(Regex("\\d{5}").matches(a.postalCode), a.postalCode)
+            assertTrue(Regex("(Apt \\d+)?").matches(a.line2), a.line2)
+
+            val c = profile.card
+            assertTrue(c.brand in setOf("VISA", "MASTERCARD", "AMEX", "DISCOVER"))
+            assertTrue(Regex("\\d{4}").matches(c.last4), c.last4)
+            assertTrue(c.expMonth in 1..12)
+            assertTrue(c.expYear > TEST_TODAY.year, "card for $user expires in ${c.expYear}")
+            assertEquals(a.fullName.uppercase(), c.holderName)
+            // The serialized profile can never contain a full card number.
+            assertTrue(!Regex("\\d{12,}").containsMatchIn(RetailJson.encodeToString(Profile.serializer(), profile)))
+        }
+    }
+
+    @Test
+    fun `ships every generated order to the profile address`() {
+        for (user in users) {
+            val customer = generator.generate(user)
+            assertTrue(customer.orders.all { it.shippingAddress == customer.profile.shippingAddress })
+        }
+    }
+
+    @Test
     fun `uses unique UUID-shaped ids and order numbers`() {
         val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         assertTrue(allOrders.all { uuid.matches(it.id) })

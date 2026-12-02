@@ -1,6 +1,7 @@
 package com.globalcorp.retail.api
 
 import com.globalcorp.retail.domain.RetailService
+import com.globalcorp.retail.TEST_TODAY
 import com.globalcorp.retail.storage.MemoryRepository
 import com.globalcorp.retail.testGenerator
 import io.ktor.client.HttpClient
@@ -60,7 +61,7 @@ class ApiTest {
     @Test
     fun `lists orders with contract fields, ISO dates and numeric money`() = api {
         val order = client.get("/api/v1/users/api-user/orders").json().jsonArray.first().jsonObject
-        assertEquals(setOf("id", "orderNumber", "placedDate", "status", "items", "total"), order.keys)
+        assertEquals(setOf("id", "orderNumber", "placedDate", "status", "items", "total", "shippingAddress"), order.keys)
         assertTrue(Regex("\\d{4}-\\d{2}-\\d{2}").matches(order.getValue("placedDate").jsonPrimitive.content))
         assertFalse(order.getValue("total").jsonPrimitive.isString)
         assertEquals(setOf("sku", "name", "quantity", "unitPrice"), order.getValue("items").jsonArray.first().jsonObject.keys)
@@ -88,6 +89,68 @@ class ApiTest {
 
         val latest = client.get("/api/v1/users/buyer/orders").json().jsonArray.first().jsonObject
         assertEquals(order.getValue("orderNumber"), latest.getValue("orderNumber"))
+    }
+
+    @Test
+    fun `serves the profile with the contract shape`() = api {
+        val response = client.get("/api/v1/users/profile-user/profile")
+        assertEquals(HttpStatusCode.OK, response.status)
+        val profile = response.json().jsonObject
+        assertEquals(listOf("shippingAddress", "card"), profile.keys.toList())
+        assertEquals(
+            listOf("fullName", "line1", "line2", "city", "state", "postalCode", "country"),
+            profile.getValue("shippingAddress").jsonObject.keys.toList(),
+        )
+        val card = profile.getValue("card").jsonObject
+        assertEquals(listOf("brand", "last4", "expMonth", "expYear", "holderName"), card.keys.toList())
+        assertTrue(Regex("\\d{4}").matches(card.getValue("last4").jsonPrimitive.content))
+        assertFalse(card.getValue("last4").jsonPrimitive.content.length > 4)
+        assertTrue(card.getValue("expYear").jsonPrimitive.content.toInt() > TEST_TODAY.year)
+        assertTrue(profile.getValue("shippingAddress").jsonObject.getValue("line2").jsonPrimitive.isString)
+    }
+
+    @Test
+    fun `gives the same profile on every request and ships history to it`() = api {
+        val first = client.get("/api/v1/users/profile-user/profile").bodyAsText()
+        assertEquals(first, client.get("/api/v1/users/PROFILE-USER/profile").bodyAsText())
+        val address = Json.parseToJsonElement(first).jsonObject.getValue("shippingAddress")
+        val orders = client.get("/api/v1/users/profile-user/orders").json().jsonArray
+        assertTrue(orders.all { it.jsonObject.getValue("shippingAddress") == address })
+    }
+
+    @Test
+    fun `rejects an invalid username on the profile`() = api {
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/users/semi;colon/profile").status)
+    }
+
+    @Test
+    fun `ships a new order to the profile address when none is given`() = api {
+        val address = client.get("/api/v1/users/shipper/profile").json().jsonObject.getValue("shippingAddress")
+        val order = client.postJson("/api/v1/users/shipper/orders", """{"items":[{"sku":"GC-2002","quantity":1}]}""")
+            .json().jsonObject.getValue("order").jsonObject
+        assertEquals(address, order.getValue("shippingAddress"))
+    }
+
+    @Test
+    fun `ships a new order to the address in the request`() = api {
+        val body = """{"items":[{"sku":"GC-2002","quantity":1}],"shippingAddress":{"fullName":" Ada Lovelace ","line1":"1 Main St","city":"London","state":"LN","postalCode":"N1 9GU","country":"GB"}}"""
+        val order = client.postJson("/api/v1/users/shipper/orders", body).json().jsonObject.getValue("order").jsonObject
+        assertEquals(
+            Json.parseToJsonElement("""{"fullName":"Ada Lovelace","line1":"1 Main St","line2":"","city":"London","state":"LN","postalCode":"N1 9GU","country":"GB"}"""),
+            order.getValue("shippingAddress"),
+        )
+        val stored = client.get("/api/v1/users/shipper/orders/${order.getValue("id").jsonPrimitive.content}").json().jsonObject
+        assertEquals(order.getValue("shippingAddress"), stored.getValue("shippingAddress"))
+    }
+
+    @Test
+    fun `answers an incomplete shipping address with 200 and success false`() = api {
+        val body = """{"items":[{"sku":"GC-2002","quantity":1}],"shippingAddress":{"fullName":"","line1":"1 Main St","city":"London","state":"LN","postalCode":"N1 9GU","country":"GB"}}"""
+        val response = client.postJson("/api/v1/users/shipper/orders", body)
+        assertEquals(HttpStatusCode.OK, response.status)
+        val result = response.json().jsonObject
+        assertFalse(result.getValue("success").jsonPrimitive.boolean)
+        assertEquals("Enter a complete shipping address.", result.getValue("message").jsonPrimitive.content)
     }
 
     @ParameterizedTest(name = "answers [{0}] with 200 and success false")

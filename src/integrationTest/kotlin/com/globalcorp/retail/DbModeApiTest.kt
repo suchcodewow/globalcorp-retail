@@ -39,6 +39,10 @@ class DbModeApiTest {
         val id = placed.getValue("order").jsonObject.getValue("id").jsonPrimitive.content
         val order = Json.parseToJsonElement(client.get("/api/v1/users/db-api-user/orders/$id").bodyAsText()).jsonObject
         assertEquals(96.0, order.getValue("total").jsonPrimitive.content.toDouble())
+
+        val profile = Json.parseToJsonElement(client.get("/api/v1/users/db-api-user/profile").bodyAsText()).jsonObject
+        assertEquals(profile.getValue("shippingAddress"), order.getValue("shippingAddress"))
+        assertEquals(4, profile.getValue("card").jsonObject.getValue("last4").jsonPrimitive.content.length)
     }
 
     @Test

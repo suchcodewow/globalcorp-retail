@@ -17,6 +17,8 @@ class Generator(
     fun generate(username: String): GeneratedCustomer {
         val rnd = Random(Seeds.forUser(username))
         val today = today()
+        // The profile has its own seed, so adding it did not change any generated order.
+        val profile = profile(username)
         val usedNumbers = HashSet<String>()
         val orders = List(3 + rnd.nextInt(8)) {
             val items = mutableListOf<OrderItem>()
@@ -40,12 +42,57 @@ class Generator(
                 status = status,
                 items = items.toList(),
                 total = items.total(),
+                shippingAddress = profile.shippingAddress,
             )
         }
-        return GeneratedCustomer(orders.sortedBy { it.placedDate })
+        return GeneratedCustomer(orders.sortedBy { it.placedDate }, profile)
     }
 
+    /** A believable shipping address and fake card. Deterministic per username and "today". */
+    fun profile(username: String): Profile {
+        val rnd = Random(Seeds.forUser(username, PROFILE_DOMAIN))
+        val fullName = "${FIRST_NAMES[rnd.nextInt(FIRST_NAMES.size)]} ${LAST_NAMES[rnd.nextInt(LAST_NAMES.size)]}"
+        val street = "${100 + rnd.nextInt(9900)} ${STREETS[rnd.nextInt(STREETS.size)]}"
+        val line2 = if (rnd.nextInt(4) == 0) "Apt ${1 + rnd.nextInt(40)}" else ""
+        val place = PLACES[rnd.nextInt(PLACES.size)]
+        val postalCode = place.zipPrefix + "%02d".format(rnd.nextInt(100))
+        val address = Address(fullName, street, line2, place.city, place.state, postalCode, "US")
+        val card = PaymentCard(
+            brand = BRANDS[rnd.nextInt(BRANDS.size)],
+            last4 = "%04d".format(rnd.nextInt(10_000)),
+            expMonth = 1 + rnd.nextInt(12),
+            // Always at least next year, so the card is never expired.
+            expYear = today().year + 1 + rnd.nextInt(5),
+            holderName = fullName.uppercase(),
+        )
+        return Profile(address, card)
+    }
+
+    private class Place(val city: String, val state: String, val zipPrefix: String)
+
     companion object {
+        const val PROFILE_DOMAIN = "retail-profile"
+
+        private val FIRST_NAMES = listOf(
+            "Olivia", "Liam", "Emma", "Noah", "Ava", "Elijah", "Sophia", "Lucas", "Isabella", "Mason", "Mia",
+            "Ethan", "Amelia", "Logan", "Harper", "James", "Evelyn", "Benjamin", "Priya", "Mateo", "Grace", "Daniel",
+        )
+        private val LAST_NAMES = listOf(
+            "Johnson", "Martinez", "Nguyen", "Patel", "Okafor", "Kim", "Garcia", "Brown", "Davis", "Wilson",
+            "Anderson", "Thomas", "Moore", "Clark", "Lewis", "Walker", "Hall", "Young", "Allen", "Rivera",
+        )
+        private val STREETS = listOf(
+            "Maple Street", "Oak Avenue", "Cedar Lane", "Pine Road", "Elm Court", "Lakeview Drive", "Willow Way",
+            "Sunset Boulevard", "Hillcrest Road", "Birch Street", "River Road", "Park Avenue",
+        )
+        private val PLACES = listOf(
+            Place("Springfield", "IL", "627"), Place("Portland", "OR", "972"), Place("Austin", "TX", "787"),
+            Place("Denver", "CO", "802"), Place("Columbus", "OH", "432"), Place("Raleigh", "NC", "276"),
+            Place("Madison", "WI", "537"), Place("Boise", "ID", "837"), Place("Savannah", "GA", "314"),
+            Place("Albany", "NY", "122"), Place("Tucson", "AZ", "857"), Place("Burlington", "VT", "054"),
+        )
+        private val BRANDS = listOf("VISA", "MASTERCARD", "AMEX", "DISCOVER")
+
         /** "GC" plus 8 digits, unique within [used] (which it updates). */
         fun orderNumber(rnd: Random, used: MutableSet<String>): String {
             while (true) {
