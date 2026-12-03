@@ -23,14 +23,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
-      {{- if or .Values.imagePullSecrets .Values.imageCredentials.dockercfg }}
+      {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
-        {{- with .Values.imagePullSecrets }}
         {{- toYaml . | nindent 8 }}
-        {{- end }}
-        {{- if .Values.imageCredentials.dockercfg }}
-        - name: {{ include "retail.name" . }}-pull
-        {{- end }}
       {{- end }}
       securityContext:
         runAsNonRoot: true

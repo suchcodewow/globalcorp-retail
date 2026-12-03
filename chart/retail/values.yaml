@@ -1,4 +1,4 @@
-# Globalcorp Retail API. Works with plain `helm install` and as a Harness CD Helm service.
+# Globalcorp Retail API. Works with plain `helm install` and as a Harness Deploy stage service.
 
 replicaCount: 1
 
@@ -6,16 +6,11 @@ image:
   repository: pkg.harness.io/8mh-fiihquaplub6k0cd-w/globalcorp-images/globalcorp-retail   # Harness Artifact Registry (private: needs imagePullSecrets)
   tag: latest
   pullPolicy: IfNotPresent
-
-  # ref: a full image reference (registry/repo:tag) that replaces repository + tag. Set by the deploy pipeline.
+  # Full image reference (registry/repo:tag). When set it replaces repository:tag. The Harness
+  # Build stage writes it into the packaged chart, pointing at the image it just pushed.
   ref: ""
 
 imagePullSecrets: []
-
-# Base64 .dockercfg for the image registry. When set, the chart creates the pull Secret itself.
-# The Harness deploy pipeline sets it from the artifact (<+artifacts.primary.imagePullSecret>).
-imageCredentials:
-  dockercfg: ""
 
 # Small enough to share one namespace with the rest of Globalcorp.
 resources:

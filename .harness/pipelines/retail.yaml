@@ -1,0 +1,133 @@
+pipeline:
+  id: globalcorp_retail
+  name: globalcorp-retail
+  description: Build, test and deploy Globalcorp Retail into <project>-retail on the shared cluster.
+  tags:
+    app: globalcorp
+    component: retail
+  inputs:
+    branch:
+      type: string
+      default: main
+      description: Branch to build and deploy.
+    chart_version:
+      type: string
+      default: 1.0.<+pipeline.sequenceId>
+      description: Chart version to deploy. The default is the chart this run builds.
+  clone:
+    repo: globalcorp-retail
+    ref:
+      type: branch
+      name: ${{inputs.branch}}
+  stages:
+    # Test Intelligence runs `./gradlew test` (src/test, no database). The Gradle wrapper is pinned to
+    # 9.0.0, inside TI's supported 7.x-9.0.x range. PostgreSQL tests (src/integrationTest) use
+    # Testcontainers on the build VM's Docker daemon.
+    - id: build
+      name: Build
+      runtime: cloud
+      platform:
+        os: linux
+        arch: amd64
+      env:
+        GRADLE_USER_HOME: /harness/.cache/gradle
+      cache:
+        enabled: true
+        key: gradle-{{ checksum "gradle/libs.versions.toml" }}
+        paths:
+          - /harness/.cache/gradle/caches
+          - /harness/.cache/gradle/wrapper
+      steps:
+        - id: test
+          name: Intelligent Tests
+          run-test:
+            container:
+              connector: org.dockerhub
+              image: eclipse-temurin:21-jdk
+            shell: sh
+            script: ./gradlew --no-daemon test
+            match:
+              - "src/test/kotlin/**/*Test.kt"
+            report:
+              type: junit
+              paths:
+                - "build/test-results/test/*.xml"
+        - id: integration_tests
+          name: PostgreSQL Integration Tests
+          run:
+            shell: bash
+            # The VM's default Java is 11; Gradle 9 needs 17+, so pick the preinstalled JDK 21.
+            script: |
+              for d in "${JAVA_HOME_21_X64:-}" "${JAVA_HOME_21_ARM64:-}" /usr/lib/jvm/temurin-21-jdk-* /usr/lib/jvm/java-21-*; do
+                if [ -x "$d/bin/java" ]; then export JAVA_HOME="$d"; break; fi
+              done
+              echo "JAVA_HOME=$JAVA_HOME"; "$JAVA_HOME/bin/java" -version
+              ./gradlew --no-daemon integrationTest
+            report:
+              type: junit
+              paths:
+                - "build/test-results/integrationTest/*.xml"
+        - id: image
+          name: Build and Push Image
+          template:
+            uses: buildAndPushToHAR
+            with:
+              registry: <+project.identifier.toLowerCase().replace("_", "-")>-globalcorp
+              package_name: globalcorp-retail
+              tags:
+                - <+pipeline.sequenceId>
+                - latest
+              caching: true
+        - id: chart
+          name: Package and Push Chart
+          run:
+            container:
+              connector: org.dockerhub
+              image: alpine/k8s:1.31.4
+            shell: sh
+            env:
+              HAR_USER: <+runtime.har.username>
+              HAR_TOKEN: <+runtime.har.token>
+              REGISTRY: pkg.harness.io/<+account.identifier.toLowerCase()>
+              SLUG: <+project.identifier.toLowerCase().replace("_", "-")>
+              TAG: <+pipeline.sequenceId>
+              VERSION: ${{inputs.chart_version}}
+            # The chart is packaged with this run's image baked in, so the Deploy stage needs only the chart version.
+            script: |
+              set -e
+              IMAGE="$REGISTRY/$SLUG-globalcorp/globalcorp-retail:$TAG"
+              yq -i ".image.ref = \"$IMAGE\" | .image.tag = \"$TAG\"" chart/retail/values.yaml
+              helm package chart/retail --version "$VERSION" --app-version "$TAG"
+              echo "$HAR_TOKEN" | helm registry login pkg.harness.io -u "$HAR_USER" --password-stdin
+              helm push "globalcorp-retail-$VERSION.tgz" "oci://$REGISTRY/$SLUG-globalcorp-charts"
+              echo "Pushed globalcorp-retail $VERSION with $IMAGE"
+
+    - id: deploy
+      name: Deploy
+      runtime:
+        kubernetes:
+          connector: org.globalcorp_cluster
+          namespace: <+variable.org.deploy_runner_namespace>
+      service:
+        items:
+          - id: org.retail
+      environment:
+        items:
+          - id: org.dev
+            deploy-to: globalcorp_cluster
+      steps:
+        - id: rollingDeploy
+          name: Rolling Deploy
+          template:
+            uses: k8sRollingDeployStep
+          timeout: 10m
+      rollback:
+        - id: rollingRollback
+          name: Rolling Rollback
+          template:
+            uses: k8sRollingRollbackStep
+          timeout: 10m
+      on-failure:
+        - action: stage-rollback
+          errors:
+            - all
