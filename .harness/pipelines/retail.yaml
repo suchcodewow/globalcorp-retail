@@ -104,6 +104,8 @@ pipeline:
 
     - id: deploy
       name: Deploy
+      clone:
+        enabled: false
       runtime:
         kubernetes:
           connector: org.globalcorp_cluster
