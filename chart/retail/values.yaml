@@ -7,7 +7,15 @@ image:
   tag: latest
   pullPolicy: IfNotPresent
 
+  # ref: a full image reference (registry/repo:tag) that replaces repository + tag. Set by the deploy pipeline.
+  ref: ""
+
 imagePullSecrets: []
+
+# Base64 .dockercfg for the image registry. When set, the chart creates the pull Secret itself.
+# The Harness deploy pipeline sets it from the artifact (<+artifacts.primary.imagePullSecret>).
+imageCredentials:
+  dockercfg: ""
 
 # Small enough to share one namespace with the rest of Globalcorp.
 resources:

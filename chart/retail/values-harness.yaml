@@ -1,0 +1,9 @@
+# Values the Harness deploy pipeline adds on top of values.yaml. Harness resolves the <+...>
+# expressions before rendering the chart, so plain `helm install` never reads this file.
+image:
+  ref: <+artifacts.primary.image>
+  tag: <+artifacts.primary.tag>
+imageCredentials:
+  dockercfg: <+artifacts.primary.imagePullSecret>
+storage:
+  mode: <+serviceVariables.storage_mode>
