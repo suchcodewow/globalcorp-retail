@@ -1,9 +1,8 @@
-# Values the Harness deploy pipeline adds on top of values.yaml. Harness resolves the <+...>
-# expressions before rendering the chart, so plain `helm install` never reads this file.
+# Values the Harness Deploy stage adds on top of values.yaml (service manifest valuesPaths).
+# Harness resolves the <+...> expressions before rendering; plain `helm install` never reads this file.
+# The pipeline's inputs pick the image tag and storage mode.
 image:
-  ref: <+artifacts.primary.image>
-  tag: <+artifacts.primary.tag>
-imageCredentials:
-  dockercfg: <+artifacts.primary.imagePullSecret>
+  ref: pkg.harness.io/<+account.identifier.toLowerCase()>/<+project.identifier>-globalcorp/globalcorp-retail:<+inputs.image_tag>
+  tag: "<+inputs.image_tag>"
 storage:
-  mode: <+serviceVariables.storage_mode>
+  mode: <+inputs.storage_mode>
